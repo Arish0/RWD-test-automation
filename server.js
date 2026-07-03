@@ -18,6 +18,7 @@ const flowToSpec = {
   counterRecounter: 'tests/ui/counterRecounterUi.spec.ts',
   repayment: 'tests/repayment/repayment.spec.ts',
   refinance: 'tests/refinance/refinance.spec.ts',
+  e2etest: 'tests/refinance/e2etest.spec.ts',
 };
 
 //test
@@ -118,6 +119,8 @@ function sanitizeConfig(params) {
     borrowerPassword: params.borrowerPassword,
     lenderEmail: params.lenderEmail,
     lenderPassword: params.lenderPassword,
+    lender2Email: params.lender2Email,
+    lender2Password: params.lender2Password,
     loanAmountMin: params.loanAmountMin,
     loanAmountMax: params.loanAmountMax,
     aprMin: params.aprMin,
@@ -125,6 +128,7 @@ function sanitizeConfig(params) {
     duration: params.duration,
     iterations: params.iterations,
     nftId: params.nftId,
+    headed: params.headed,
   };
 }
 
@@ -157,6 +161,7 @@ async function dispatchWorkflow(run) {
         flow: run.flow,
         spec_file: run.specFile,
         ui_config_json: JSON.stringify(run.uiConfig),
+        headed: String(run.uiConfig.headed || 'false'),
       },
     }),
   });
