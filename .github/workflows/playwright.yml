@@ -31,9 +31,6 @@ jobs:
   playwright:
     timeout-minutes: 60
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     env:
       CI: true
       REALWORLD_WEB2_EMAIL: ${{ fromJson(inputs.ui_config_json).borrowerEmail }}
@@ -57,7 +54,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -97,7 +94,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-test-results-${{ inputs.request_id }}
-          path: backend/test-results/
+          path: test-results/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -106,7 +103,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ inputs.request_id }}
-          path: backend/playwright-report/
+          path: playwright-report/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -115,6 +112,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ui-config-${{ inputs.request_id }}
-          path: backend/config/uiConfig.json
+          path: config/uiConfig.json
           retention-days: 14
 
