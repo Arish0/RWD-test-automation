@@ -17,6 +17,7 @@ const flowToSpec = {
   requestAndLend: 'tests/ui/requestAndLendUi.spec.ts',
   counterRecounter: 'tests/ui/counterRecounterUi.spec.ts',
   repayment: 'tests/repayment/repayment.spec.ts',
+  refinance: 'tests/refinance/refinance.spec.ts',
 };
 
 //test

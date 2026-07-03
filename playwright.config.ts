@@ -30,6 +30,8 @@ export default defineConfig({
   use: {
     /* Base URL to use in actions like `await page.goto('')`. */
     baseURL: process.env.BASE_URL ?? 'https://stagingmarket.realworld.fi',
+    actionTimeout: 15000,
+    navigationTimeout: 30000,
 
     trace: 'off',
     headless: process.env.CI ? true : false,

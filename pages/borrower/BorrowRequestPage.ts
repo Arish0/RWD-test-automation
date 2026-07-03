@@ -177,7 +177,13 @@ export class BorrowRequestPage extends BasePage {
       timeout: 30000,
     });
     await confirmButton.scrollIntoViewIfNeeded();
-    await confirmButton.click({ force: true });
+    await confirmButton.click();
+
+    await this.page.waitForTimeout(2000);
+    if (await confirmButton.isVisible().catch(() => false)) {
+      console.log('[BorrowRequest] Confirm button still visible in modal. Retrying click...');
+      await confirmButton.click({ force: true }).catch(() => {});
+    }
   }
 
   async waitForLoanRequestedSuccess(): Promise<void> {

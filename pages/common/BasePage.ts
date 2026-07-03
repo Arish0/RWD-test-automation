@@ -4,7 +4,18 @@ export class BasePage {
   constructor(protected readonly page: Page) {}
 
   async goto(path: string): Promise<void> {
-    await this.page.goto(path);
+    let lastError: any = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await this.page.goto(path);
+        return;
+      } catch (err: any) {
+        lastError = err;
+        console.log(`[BasePage] Navigation to ${path} failed (attempt ${attempt}/3): ${err?.message || err}. Retrying in 3s...`);
+        await this.page.waitForTimeout(3000);
+      }
+    }
+    throw lastError;
   }
 
   async click(locator: string | Locator): Promise<void> {

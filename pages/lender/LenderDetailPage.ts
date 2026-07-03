@@ -127,8 +127,9 @@ export class LenderDetailPage extends BasePage {
     let visible = await counterButton.isVisible().catch(() => false);
     for (let retry = 0; retry < 5 && !visible; retry++) {
       console.log(`[Lender] Counter button not visible. Waiting and reloading page (retry ${retry + 1}/5)...`);
-      await this.page.waitForTimeout(3000);
-      await this.page.reload();
+      await this.page.waitForTimeout(10000);
+      await this.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      await this.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
       visible = await counterButton.isVisible().catch(() => false);
     }
 

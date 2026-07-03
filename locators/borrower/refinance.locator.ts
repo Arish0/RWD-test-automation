@@ -6,7 +6,7 @@ export const refinanceLocators = {
   activeCollateralCards: '.nft-wrap-view',
   loanAmountInput: '#prinicipal',
   currencySelect: 'select.form-select',
-  aprInput: 'input.form-control.text-end.border-0',
+  aprInput: 'input[formcontrolname="loan_percentage"]',
   durationOption: (days: number) => `xpath=//*[contains(@class,"duration-days")]//li[normalize-space()="${days}"]`,
   selectedDurationOption: (days: number) =>
     `xpath=//*[contains(@class,"duration-days")]//li[normalize-space()="${days}" and contains(@class,"active")]`,

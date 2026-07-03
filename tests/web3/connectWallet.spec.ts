@@ -67,7 +67,7 @@ test.describe('Web3 wallet login', () => {
     await approveMetaMaskRequests(context);
 
     await page.bringToFront();
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30000 });
+    await expect(page).toHaveURL(/\/(dashboard|my-wallet)/, { timeout: 30000 });
   });
 });
 

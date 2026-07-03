@@ -14,18 +14,44 @@ test.describe('Borrower counter recounter', () => {
     browser,
   }) => {
     test.setTimeout(900000);
-    // Enable console and page error logging for debugging
-    page.on('console', msg => console.log(`[BORROWER CONSOLE] ${msg.type()}: ${msg.text()}`));
+    let loanId = '';
+
+    // Enable console, page error, and HTTP response logging for debugging and loan ID capturing
+    page.on('console', msg => {
+      const text = msg.text();
+      console.log(`[BORROWER CONSOLE] ${msg.type()}: ${text}`);
+      if (text.includes('Received LOAN_REQUESTED socket event') || text.includes('LOAN_REQUESTED')) {
+        const match = text.match(/loanId:\s*([a-fA-F0-9]+)/) || text.match(/"loanId"\s*:\s*"([^"]+)"/) || text.match(/loanId\s*:\s*([a-fA-F0-9]+)/);
+        if (match && match[1]) {
+          loanId = match[1];
+          console.log(`[FLOW 4] Captured Loan ID from WebSocket: ${loanId}`);
+        }
+      }
+    });
+
     page.on('pageerror', err => console.log(`[BORROWER PAGE ERROR] ${err.message}`));
 
     page.on('response', async response => {
       const status = response.status();
+      const url = response.url();
       if (status >= 400) {
         try {
           const body = await response.text();
-          console.log(`[BORROWER HTTP ERROR] ${response.request().method()} ${response.url()} -> Status ${status} -> Body: ${body}`);
+          console.log(`[BORROWER HTTP ERROR] ${response.request().method()} ${url} -> Status ${status} -> Body: ${body}`);
         } catch (e) {
-          console.log(`[BORROWER HTTP ERROR] ${response.request().method()} ${response.url()} -> Status ${status} (could not read body)`);
+          console.log(`[BORROWER HTTP ERROR] ${response.request().method()} ${url} -> Status ${status} (could not read body)`);
+        }
+      }
+      if (url.includes('/market-place/') && response.request().method() === 'POST') {
+        try {
+          const body = await response.json();
+          const id = body.data?._id || body.data?.loanId || body.data?.id || body.data?.loan_request_id;
+          if (id) {
+            loanId = id;
+            console.log(`[FLOW 4] Captured Loan ID from POST response: ${loanId}`);
+          }
+        } catch (e) {
+          // ignore
         }
       }
     });
@@ -38,22 +64,30 @@ test.describe('Borrower counter recounter', () => {
     expect(borrowRes.success).toBeTruthy();
     const assetName = borrowRes.name;
 
-    // Navigate to the newly created loan details to capture its ID
-    await walletPage.open();
-    await walletPage.openNegotiationAssets();
-    await walletPage.openNftCardByName(assetName);
-
     const borrowerDetailPage = new BorrowerDetailPage(page);
-    await borrowerDetailPage.waitForPageLoaded();
 
-    const borrowerUrl = page.url();
-    console.log(`Borrower detail page URL: ${borrowerUrl}`);
-    const urlParts = borrowerUrl.split('/').filter(Boolean);
-    const loanId = urlParts.pop()?.split('?')[0];
+    // If loan ID was not captured via listeners, fallback to opening card
     if (!loanId) {
-      throw new Error(`Expected a valid loan ID to be extracted from URL: ${borrowerUrl}`);
+      console.log(`[FLOW 4] Fallback: Opening card to capture loan ID...`);
+      await walletPage.open();
+      await walletPage.openNegotiationAssets();
+      await walletPage.openNftCardByName(assetName);
+      await borrowerDetailPage.waitForPageLoaded();
+      const borrowerUrl = page.url();
+      const urlParts = borrowerUrl.split('/').filter(Boolean);
+      loanId = urlParts.pop()?.split('?')[0] || '';
     }
-    console.log(`Extracted Loan ID: ${loanId}`);
+
+    if (!loanId) {
+      throw new Error(`Expected a valid loan ID to be captured`);
+    }
+    console.log(`Final Loan ID: ${loanId}`);
+
+    // Ensure borrower is on their detail page to start
+    if (!page.url().includes(`/borrow-detail/${loanId}`)) {
+      await borrowerDetailPage.open(loanId);
+      await borrowerDetailPage.waitForPageLoaded();
+    }
 
     // 2. Lender (harish@yopmail.com) logs in in a separate browser context once
     const lenderContext = await browser.newContext();
@@ -86,10 +120,12 @@ test.describe('Borrower counter recounter', () => {
         console.log(`\n=== Starting Negotiation Iteration ${i}/10 ===`);
 
         // --- LENDER COUNTER OFFER ---
-        console.log(`[Iteration ${i}] Lender navigating to loan page...`);
+        console.log(`[Iteration ${i}] Lender preparing counter offer...`);
         await lenderPage.bringToFront();
-        await lenderDetailPage.open(loanId);
-        await lenderDetailPage.waitForPageLoaded();
+        if (i === 1 || !lenderPage.url().includes(`/lending-detail/${loanId}`)) {
+          await lenderDetailPage.open(loanId);
+          await lenderDetailPage.waitForPageLoaded();
+        }
 
         if (i === 1) {
           await lenderDetailPage.clickCounterTab();
@@ -119,10 +155,12 @@ test.describe('Borrower counter recounter', () => {
         console.log(`[Iteration ${i}] Lender offer submitted successfully.`);
 
         // --- BORROWER RE-COUNTER ---
-        console.log(`[Iteration ${i}] Borrower returning to loan page...`);
+        console.log(`[Iteration ${i}] Borrower preparing re-counter offer...`);
         await page.bringToFront();
-        await borrowerDetailPage.open(loanId);
-        await borrowerDetailPage.waitForPageLoaded();
+        if (!page.url().includes(`/borrow-detail/${loanId}`)) {
+          await borrowerDetailPage.open(loanId);
+          await borrowerDetailPage.waitForPageLoaded();
+        }
 
         await borrowerDetailPage.clickCounterButtonInNegotiationTable();
 
@@ -150,8 +188,10 @@ test.describe('Borrower counter recounter', () => {
       // --- LENDER ACCEPTS THE FINAL OFFER ---
       console.log(`\n=== Accepting the Final Offer (Lender) ===`);
       await lenderPage.bringToFront();
-      await lenderDetailPage.open(loanId);
-      await lenderDetailPage.waitForPageLoaded();
+      if (!lenderPage.url().includes(`/lending-detail/${loanId}`)) {
+        await lenderDetailPage.open(loanId);
+        await lenderDetailPage.waitForPageLoaded();
+      }
 
       const lendingPageObj = new LendingPage(lenderPage);
       console.log('[Lender] Accepting terms and confirming...');

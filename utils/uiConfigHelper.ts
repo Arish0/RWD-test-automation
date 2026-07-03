@@ -6,6 +6,8 @@ export interface UiConfig {
   borrowerPassword?: string;
   lenderEmail?: string;
   lenderPassword?: string;
+  lender2Email?: string;
+  lender2Password?: string;
   flow?: string;
   loanAmountMin?: number;
   loanAmountMax?: number;

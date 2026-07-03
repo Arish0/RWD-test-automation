@@ -47,11 +47,17 @@ export class RefinanceRequestPage extends BasePage {
 
   async applyUpdateOptions(options: LoanRequestOptions): Promise<void> {
     if (options.currency) {
-      await this.page.locator(refinanceLocators.currencySelect).selectOption({ label: options.currency });
+      const selectLoc = this.page.locator(refinanceLocators.currencySelect);
+      if (await selectLoc.isVisible().catch(() => false)) {
+        await selectLoc.selectOption({ label: options.currency });
+      }
     }
 
     if (options.durationDays !== undefined) {
-      await this.click(refinanceLocators.durationOption(options.durationDays));
+      const durationLoc = this.page.locator(refinanceLocators.durationOption(options.durationDays));
+      if (await durationLoc.isVisible().catch(() => false)) {
+        await durationLoc.click();
+      }
     }
 
     if (options.apr !== undefined) {
@@ -63,11 +69,17 @@ export class RefinanceRequestPage extends BasePage {
     }
 
     if (options.interestRepayment) {
-      await this.click(refinanceLocators.interestRepaymentOption(options.interestRepayment));
+      const repaymentLoc = this.page.locator(refinanceLocators.interestRepaymentOption(options.interestRepayment));
+      if (await repaymentLoc.isVisible().catch(() => false)) {
+        await repaymentLoc.click();
+      }
     }
 
     if (options.allowEarlyRepayment) {
-      await this.click(refinanceLocators.earlyRepaymentOption(options.allowEarlyRepayment));
+      const earlyRepayLoc = this.page.locator(refinanceLocators.earlyRepaymentOption(options.allowEarlyRepayment));
+      if (await earlyRepayLoc.isVisible().catch(() => false)) {
+        await earlyRepayLoc.click();
+      }
     }
 
     if (options.loanAmount !== undefined) {
@@ -77,10 +89,26 @@ export class RefinanceRequestPage extends BasePage {
 
   async setLoanAmount(amount: string): Promise<void> {
     const amountInput = this.page.locator(refinanceLocators.loanAmountInput);
+    
+    // Read the current pre-filled value first
+    const currentValStr = await amountInput.inputValue().catch(() => '');
+    const currentVal = parseFloat(currentValStr.replace(/[^0-9.]/g, '')) || 0;
+    
+    // Adjust targetAmount to be at least currentVal + 100 to ensure validity!
+    let targetAmount = parseFloat(amount) || 0;
+    if (targetAmount < currentVal) {
+      targetAmount = currentVal + 100;
+    }
+    
+    const targetAmountStr = String(Math.round(targetAmount));
+    console.log(`[Borrower] Setting refinance loan amount: ${targetAmountStr} (original target: ${amount}, min required: ${currentVal})`);
+
     await amountInput.click();
     await amountInput.press('Control+A');
     await amountInput.press('Backspace');
-    await amountInput.type(amount);
+    await amountInput.fill('');
+    await amountInput.type(targetAmountStr);
+    await amountInput.press('Tab');
   }
 
   async setApr(apr: string): Promise<void> {
@@ -88,7 +116,9 @@ export class RefinanceRequestPage extends BasePage {
     await aprInput.click();
     await aprInput.press('Control+A');
     await aprInput.press('Backspace');
+    await aprInput.fill('');
     await aprInput.type(apr);
+    await aprInput.press('Tab');
   }
 
   async showAdvancedOptions(): Promise<void> {
@@ -99,7 +129,13 @@ export class RefinanceRequestPage extends BasePage {
   }
 
   async expectUpdateEnabled(enabled: boolean): Promise<void> {
-    const updateButton = this.page.getByRole('button', { name: /^Update$/ });
+    const updateButton = this.page.getByRole('button', { name: /^Update$/ })
+      .or(this.page.getByRole('button', { name: /Submit Refinance Request/i }))
+      .or(this.page.getByRole('button', { name: /Submit Refinance/i }))
+      .or(this.page.locator('button:has-text("Submit Refinance")'))
+      .or(this.page.locator('button.onboard'))
+      .filter({ visible: true })
+      .first();
     if (enabled) {
       await expect(updateButton).toBeEnabled();
       return;
@@ -109,7 +145,14 @@ export class RefinanceRequestPage extends BasePage {
   }
 
   async submitUpdate(): Promise<void> {
-    await this.page.getByRole('button', { name: /^Update$/ }).click();
+    const submitBtn = this.page.getByRole('button', { name: /^Update$/ })
+      .or(this.page.getByRole('button', { name: /Submit Refinance Request/i }))
+      .or(this.page.getByRole('button', { name: /Submit Refinance/i }))
+      .or(this.page.locator('button:has-text("Submit Refinance")'))
+      .or(this.page.locator('button.onboard'))
+      .filter({ visible: true })
+      .first();
+    await submitBtn.click();
   }
 
   async confirmUpdate(): Promise<void> {

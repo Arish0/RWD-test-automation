@@ -117,8 +117,9 @@ export class BorrowerDetailPage extends BasePage {
     let visible = await counterButton.isVisible().catch(() => false);
     for (let retry = 0; retry < 5 && !visible; retry++) {
       console.log(`[Borrower] Counter button not visible. Waiting and reloading page (retry ${retry + 1}/5)...`);
-      await this.page.waitForTimeout(3000);
-      await this.page.reload();
+      await this.page.waitForTimeout(10000);
+      await this.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      await this.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
       visible = await counterButton.isVisible().catch(() => false);
     }
 
@@ -212,6 +213,20 @@ export class BorrowerDetailPage extends BasePage {
   }
 
   async repayLoan(): Promise<void> {
+    const banner = this.page.getByText('under a refinance request', { exact: false }).first();
+    if (await banner.isVisible().catch(() => false) || await banner.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
+      console.log('[BorrowerDetailPage] Refinance request banner detected. Clicking the Live Loan action link...');
+      await banner.locator('a, button, [role="button"]').first().click();
+      await this.page.waitForTimeout(3000);
+
+      if (this.page.url().includes('/dashboard')) {
+        console.log('[BorrowerDetailPage] Redirected to dashboard. Clicking the active borrowing row...');
+        const row = this.page.locator('tr').filter({ hasText: /Lambo|Paint/i }).first();
+        await row.click();
+        await this.page.waitForTimeout(3000);
+      }
+    }
+
     const repayButton = this.page.locator('button.repay_loan')
       .or(this.page.getByRole('button', { name: /Pay Full Balance/i }))
       .or(this.page.locator('button:has-text("Pay Full Balance")'))
@@ -235,6 +250,20 @@ export class BorrowerDetailPage extends BasePage {
   }
 
   async repayMonthlyInterest(): Promise<void> {
+    const banner = this.page.getByText('under a refinance request', { exact: false }).first();
+    if (await banner.isVisible().catch(() => false) || await banner.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
+      console.log('[BorrowerDetailPage] Refinance request banner detected. Clicking the Live Loan action link...');
+      await banner.locator('a, button, [role="button"]').first().click();
+      await this.page.waitForTimeout(3000);
+
+      if (this.page.url().includes('/dashboard')) {
+        console.log('[BorrowerDetailPage] Redirected to dashboard. Clicking the active borrowing row...');
+        const row = this.page.locator('tr').filter({ hasText: /Lambo|Paint/i }).first();
+        await row.click();
+        await this.page.waitForTimeout(3000);
+      }
+    }
+
     const payInterestButton = this.page.locator("//button[@class='repay_loan mb-2 bg_btn ng-star-inserted']")
       .or(this.page.getByRole('button', { name: /Pay Monthly Interest/i }))
       .or(this.page.locator('button:has-text("Pay Monthly Interest")'))

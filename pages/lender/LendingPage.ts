@@ -65,6 +65,20 @@ export class LendingPage extends BasePage {
     }
     await this.page.waitForTimeout(1000);
 
+    const approveButton = this.page.locator('button.approve-btn')
+      .or(this.page.getByRole('button', { name: /Approve/i }))
+      .or(this.page.locator('button:has-text("Approve")'))
+      .filter({ visible: true })
+      .first();
+
+    await this.page.waitForTimeout(3000);
+
+    if (await approveButton.isVisible().catch(() => false)) {
+      console.log('[LendingPage] Approve button visible. Clicking to approve allowance...');
+      await approveButton.click();
+      await this.page.waitForTimeout(10000);
+    }
+
     const acceptButtonLocators = [
       this.page.locator(lendingLocators.acceptTermsButton),
       this.page.getByRole('button', { name: /Accept/i }),
