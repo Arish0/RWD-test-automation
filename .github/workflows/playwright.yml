@@ -21,17 +21,27 @@ on:
         description: JSON config produced by the dashboard
         required: true
         type: string
+      headed:
+        description: Run Playwright in headed mode (using xvfb)
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   playwright:
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     env:
       CI: true
       REALWORLD_WEB2_EMAIL: ${{ fromJson(inputs.ui_config_json).borrowerEmail }}
       REALWORLD_WEB2_PASSWORD: ${{ fromJson(inputs.ui_config_json).borrowerPassword }}
       REALWORLD_LENDER_EMAIL: ${{ fromJson(inputs.ui_config_json).lenderEmail }}
       REALWORLD_LENDER_PASSWORD: ${{ fromJson(inputs.ui_config_json).lenderPassword }}
+      REALWORLD_LENDER2_EMAIL: ${{ fromJson(inputs.ui_config_json).lender2Email }}
+      REALWORLD_LENDER2_PASSWORD: ${{ fromJson(inputs.ui_config_json).lender2Password }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -40,13 +50,14 @@ jobs:
         run: |
           echo "::add-mask::${REALWORLD_WEB2_PASSWORD}"
           echo "::add-mask::${REALWORLD_LENDER_PASSWORD}"
+          echo "::add-mask::${REALWORLD_LENDER2_PASSWORD}"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -70,7 +81,13 @@ jobs:
 
       - name: Run selected Playwright test
         run: |
-          npx playwright test "${{ inputs.spec_file }}" --project=chromium --workers=1 --reporter=line 2>&1 | while IFS= read -r line; do
+          HEADED_FLAG=""
+          COMMAND_PREFIX=""
+          if [ "${{ inputs.headed }}" = "true" ]; then
+            HEADED_FLAG="--headed"
+            COMMAND_PREFIX="xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' "
+          fi
+          eval "${COMMAND_PREFIX}npx playwright test \"${{ inputs.spec_file }}\" --project=chromium --workers=1 --reporter=line ${HEADED_FLAG} 2>&1" | while IFS= read -r line; do
             echo "$line"
             curl -s -X POST -H "Content-Type: application/json" -d "{\"text\":$(echo "$line" | jq -R .)}" "https://realworld-backend-y89l.onrender.com/test-logs/${{ inputs.request_id }}" || true
           done
@@ -80,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-test-results-${{ inputs.request_id }}
-          path: test-results/
+          path: backend/test-results/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -89,7 +106,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ inputs.request_id }}
-          path: playwright-report/
+          path: backend/playwright-report/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -98,6 +115,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ui-config-${{ inputs.request_id }}
-          path: config/uiConfig.json
+          path: backend/config/uiConfig.json
           retention-days: 14
 
