@@ -48,9 +48,9 @@ jobs:
 
       - name: Mask dashboard secrets
         run: |
-          echo "::add-mask::${REALWORLD_WEB2_PASSWORD}"
-          echo "::add-mask::${REALWORLD_LENDER_PASSWORD}"
-          echo "::add-mask::${REALWORLD_LENDER2_PASSWORD}"
+          [ -n "${REALWORLD_WEB2_PASSWORD}" ] && echo "::add-mask::${REALWORLD_WEB2_PASSWORD}" || true
+          [ -n "${REALWORLD_LENDER_PASSWORD}" ] && echo "::add-mask::${REALWORLD_LENDER_PASSWORD}" || true
+          [ -n "${REALWORLD_LENDER2_PASSWORD}" ] && echo "::add-mask::${REALWORLD_LENDER2_PASSWORD}" || true
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
