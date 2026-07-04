@@ -212,18 +212,22 @@ export class BorrowerDetailPage extends BasePage {
     await borrowerOkayButton.click();
   }
 
-  async repayLoan(): Promise<void> {
-    const banner = this.page.getByText('under a refinance request', { exact: false }).first();
-    if (await banner.isVisible().catch(() => false) || await banner.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
-      console.log('[BorrowerDetailPage] Refinance request banner detected. Clicking the Live Loan action link...');
-      await banner.locator('a, button, [role="button"]').first().click();
-      await this.page.waitForTimeout(3000);
-
-      if (this.page.url().includes('/dashboard')) {
-        console.log('[BorrowerDetailPage] Redirected to dashboard. Clicking the active borrowing row...');
-        const row = this.page.locator('tr').filter({ hasText: /Lambo|Paint/i }).first();
-        await row.click();
+  async repayLoan(expectedLoanId?: string): Promise<void> {
+    if (expectedLoanId && this.page.url().includes(expectedLoanId)) {
+      console.log(`[BorrowerDetailPage] Already on expected loan detail page ${expectedLoanId}. Skipping banner redirection check.`);
+    } else {
+      const banner = this.page.getByText('under a refinance request', { exact: false }).first();
+      if (await banner.isVisible().catch(() => false) || await banner.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
+        console.log('[BorrowerDetailPage] Refinance request banner detected. Clicking the Live Loan action link...');
+        await banner.locator('a, button, [role="button"]').first().click();
         await this.page.waitForTimeout(3000);
+
+        if (this.page.url().includes('/dashboard')) {
+          console.log('[BorrowerDetailPage] Redirected to dashboard. Clicking the active borrowing row...');
+          const row = this.page.locator('tr').filter({ hasText: expectedLoanId || /Lambo|Paint/i }).first();
+          await row.click();
+          await this.page.waitForTimeout(3000);
+        }
       }
     }
 

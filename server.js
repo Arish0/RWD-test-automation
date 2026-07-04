@@ -264,13 +264,13 @@ async function getRunLogs(run) {
   if (!run.workflowRunId) {
     return { summary: 'Queueing...', fullText: 'Waiting for workflow run to start...', files: [] };
   }
-  
+
   try {
     const data = await githubRequest(repoPath(`/actions/runs/${run.workflowRunId}/jobs`));
     const jobs = data.jobs || [];
     let fullText = '';
     let summary = '';
-    
+
     if (jobs.length > 0) {
       const jobId = jobs[0].id;
       const response = await fetch(`${GITHUB_API}${repoPath(`/actions/jobs/${jobId}/logs`)}`, {
@@ -293,7 +293,7 @@ async function getRunLogs(run) {
     } else {
       fullText = 'No jobs found for this run yet.';
     }
-    
+
     return {
       summary: summary || 'Initializing runner...',
       fullText: fullText || 'No logs available yet.',
@@ -444,12 +444,12 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       const text = body.text || '';
-      
+
       if (!run.liveLogs) {
         run.liveLogs = [];
       }
       run.liveLogs.push(text);
-      
+
       // Broadcast to connected SSE clients
       clients.forEach(client => {
         client.write(`data: ${JSON.stringify({ text })}\n\n`);

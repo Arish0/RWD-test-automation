@@ -33,10 +33,10 @@ export default defineConfig({
     actionTimeout: 15000,
     navigationTimeout: 30000,
 
-    trace: 'off',
+    trace: 'retain-on-failure',
     headless: process.env.CI ? true : false,
     screenshot: 'only-on-failure',
-    video: 'off',
+    video: 'on',
     launchOptions: {
       args: process.env.CI
         ? [

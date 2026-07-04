@@ -371,7 +371,7 @@ async function runRefinanceFlows(
     }
     await borrowerDetailPage.waitForPageLoaded();
 
-    await borrowerDetailPage.repayLoan();
+    await borrowerDetailPage.repayLoan(activeLoanId);
     const repaySuccess = await borrowerDetailPage.waitForRepaymentResult();
     await borrowerDetailPage.closeRepaymentResult();
     expect(repaySuccess).toBeTruthy();
