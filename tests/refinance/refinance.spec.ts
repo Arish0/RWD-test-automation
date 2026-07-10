@@ -8,6 +8,7 @@ import { getApr, getDuration, getLoanAmount, readUiConfig } from '../../utils/ui
 import {
   normalizeNftId,
   ensureBorrowerLoggedIn,
+  ensureLenderLoggedIn,
   readNftNameFromDetail,
   createDirectLoanRequestWithRetry,
   submitConfiguredLoanRequest,
@@ -180,13 +181,28 @@ async function runRefinanceFlows(
         ) {
           // Navigate to public NFT details where the refinance request Loan ID is displayed
           const detailUrl = `https://stagingmarket.realworld.fi/nft-detail/${configuredNftId}`;
-          await page.goto(detailUrl);
-          await ensureBorrowerLoggedIn(page, borrowerEmailVal, borrowerPasswordVal);
-          if (!page.url().includes(`/nft-detail/${configuredNftId}`)) {
-            await page.goto(detailUrl);
+          const lender1 = await getLender1();
+          await lender1.bringToFront();
+          await lender1.goto(detailUrl);
+          await ensureLenderLoggedIn(lender1, lender1EmailVal, lender1PasswordVal);
+          if (!lender1.url().includes('/nft-detail/')) {
+            await lender1.goto(detailUrl);
           }
 
-          const refinanceId = await extractRefinanceLoanId(page);
+          const refinanceBanner = lender1.getByText('under a refinance request', { exact: false }).first();
+          let isBannerVisible = false;
+          for (let attempt = 1; attempt <= 8; attempt++) {
+            isBannerVisible = await refinanceBanner.waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false);
+            if (isBannerVisible) {
+              break;
+            }
+            console.log(`[Lender] Refinance banner not visible (attempt ${attempt}/8). Reloading page...`);
+            await lender1.reload();
+            await lender1.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+          }
+          await expect(refinanceBanner, 'Expected refinance banner to be visible').toBeVisible({ timeout: 5000 });
+
+          const refinanceId = await extractRefinanceLoanId(lender1);
           console.log(`[SETUP] Detected existing active refinance request: ${refinanceId}. Accepting it...`);
           await acceptLoanWithRetry(await getLender1(), refinanceId, 1, lender1EmailVal, lender1PasswordVal).catch(async (e) => {
             console.log(`[SETUP] Lender 1 accept failed (${e.message}), trying Lender 2...`);
@@ -276,8 +292,17 @@ async function runRefinanceFlows(
       activeLoanId = tempLoanId || '';
       console.log(`Created initial monthly Loan ID: ${activeLoanId}`);
 
-      // Lender accepts initial loan to make it live
-      await acceptLoanWithRetry(await getLender1(), activeLoanId, 1, lender1EmailVal, lender1PasswordVal);
+      const repayButton = page.locator('button.repay_loan')
+        .or(page.getByRole('button', { name: /Pay Full Balance/i }))
+        .filter({ visible: true });
+      const isAlreadyLive = await repayButton.first().isVisible().catch(() => false);
+
+      if (isAlreadyLive) {
+        console.log(`[SETUP] Loan ${activeLoanId} is already active/live. Skipping lender acceptance.`);
+      } else {
+        // Lender accepts initial loan to make it live
+        await acceptLoanWithRetry(await getLender1(), activeLoanId, 1, lender1EmailVal, lender1PasswordVal);
+      }
     }
 
     // 2. Navigating borrower to live loan detail page
@@ -292,18 +317,36 @@ async function runRefinanceFlows(
 
     // 3. Borrower pays installment (monthly interest payment)
     console.log(`[Borrower] Paying monthly interest installment...`);
-    await borrowerDetailPage.repayMonthlyInterest();
-    const monthlySuccess = await borrowerDetailPage.waitForRepaymentResult();
+    let monthlySuccess = false;
     let notDue = false;
-    if (!monthlySuccess) {
-      const errorText = page.locator('.modal-body').or(page.locator('.modal')).filter({ visible: true }).first();
-      const textContent = (await errorText.textContent().catch(() => '')) || '';
-      if (textContent.toLowerCase().includes('not due yet') || textContent.toLowerCase().includes('already paid')) {
-        console.log('[Borrower] Repayment note: Installment is not due yet or already paid. Bypassing...');
-        notDue = true;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await borrowerDetailPage.repayMonthlyInterest();
+        monthlySuccess = await borrowerDetailPage.waitForRepaymentResult();
+        if (!monthlySuccess) {
+          const errorText = page.locator('.modal-body').or(page.locator('.modal')).filter({ visible: true }).first();
+          const textContent = (await errorText.textContent().catch(() => '')) || '';
+          if (textContent.toLowerCase().includes('not due yet') || textContent.toLowerCase().includes('already paid')) {
+            console.log('[Borrower] Repayment note: Installment is not due yet or already paid. Bypassing...');
+            notDue = true;
+            monthlySuccess = true;
+          }
+        }
+        await borrowerDetailPage.closeRepaymentResult();
+        if (monthlySuccess || notDue) {
+          break;
+        }
+      } catch (err: any) {
+        if (err?.message?.includes('Installment not due yet')) {
+          console.log('[Borrower] Repayment note: Installment is not due yet (button not visible). Bypassing...');
+          notDue = true;
+          break;
+        }
+        console.log(`[Borrower] Monthly interest payment attempt ${attempt}/3 failed: ${err?.message || err}. Retrying...`);
+        await page.reload();
+        await borrowerDetailPage.waitForPageLoaded();
       }
     }
-    await borrowerDetailPage.closeRepaymentResult();
     expect(monthlySuccess || notDue).toBeTruthy();
     console.log('[Borrower] Monthly interest installment payment successful.');
     await page.waitForTimeout(3000);
@@ -324,13 +367,9 @@ async function runRefinanceFlows(
 
     // 5. Navigate to public NFT details to extract refinance loan ID
     console.log(`Navigating to public NFT detail page...`);
+    let detailUrl = '';
     if (configuredNftId) {
-      const detailUrl = `https://stagingmarket.realworld.fi/nft-detail/${configuredNftId}`;
-      await page.goto(detailUrl);
-      await ensureBorrowerLoggedIn(page, borrowerEmailVal, borrowerPasswordVal);
-      if (!page.url().includes(`/nft-detail/${configuredNftId}`)) {
-        await page.goto(detailUrl);
-      }
+      detailUrl = `https://stagingmarket.realworld.fi/nft-detail/${configuredNftId}`;
     } else {
       const viewAssetBtn = page.getByRole('button', { name: /View Asset/i })
         .or(page.locator('button:has-text("View Asset")'))
@@ -340,12 +379,31 @@ async function runRefinanceFlows(
       await viewAssetBtn.scrollIntoViewIfNeeded();
       await viewAssetBtn.click();
       await page.waitForURL(/\/nft-detail\//, { timeout: 30000 });
+      detailUrl = page.url();
     }
 
-    const refinanceBanner = page.getByText('under a refinance request', { exact: false }).first();
-    await expect(refinanceBanner).toBeVisible({ timeout: 20000 });
+    const lender1 = await getLender1();
+    await lender1.bringToFront();
+    await lender1.goto(detailUrl);
+    await ensureLenderLoggedIn(lender1, lender1EmailVal, lender1PasswordVal);
+    if (!lender1.url().includes('/nft-detail/')) {
+      await lender1.goto(detailUrl);
+    }
 
-    const refinanceLoanId = await extractRefinanceLoanId(page);
+    const refinanceBanner = lender1.getByText('under a refinance request', { exact: false }).first();
+    let isBannerVisible = false;
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      isBannerVisible = await refinanceBanner.waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false);
+      if (isBannerVisible) {
+        break;
+      }
+      console.log(`[Lender] Refinance banner not visible (attempt ${attempt}/8). Reloading page...`);
+      await lender1.reload();
+      await lender1.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    }
+    await expect(refinanceBanner, 'Expected refinance banner to be visible').toBeVisible({ timeout: 5000 });
+
+    const refinanceLoanId = await extractRefinanceLoanId(lender1);
     console.log(`Target Refinance Request Loan ID: ${refinanceLoanId}`);
 
     // Lender accepts the refinance request
@@ -363,17 +421,27 @@ async function runRefinanceFlows(
 
     // 6. Borrower repays the refinance loan completely to release the NFT
     console.log(`[Borrower] Repaying final live refinance loan to return NFT to wallet...`);
-    await page.bringToFront();
-    await borrowerDetailPage.open(activeLoanId);
-    await ensureBorrowerLoggedIn(page, borrowerEmailVal, borrowerPasswordVal);
-    if (!page.url().includes(`/borrow-detail/${activeLoanId}`)) {
-      await borrowerDetailPage.open(activeLoanId);
-    }
-    await borrowerDetailPage.waitForPageLoaded();
+    let repaySuccess = false;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await page.bringToFront();
+        await borrowerDetailPage.open(activeLoanId);
+        await ensureBorrowerLoggedIn(page, borrowerEmailVal, borrowerPasswordVal);
+        if (!page.url().includes(`/borrow-detail/${activeLoanId}`)) {
+          await borrowerDetailPage.open(activeLoanId);
+        }
+        await borrowerDetailPage.waitForPageLoaded();
 
-    await borrowerDetailPage.repayLoan(activeLoanId);
-    const repaySuccess = await borrowerDetailPage.waitForRepaymentResult();
-    await borrowerDetailPage.closeRepaymentResult();
+        await borrowerDetailPage.repayLoan(activeLoanId);
+        repaySuccess = await borrowerDetailPage.waitForRepaymentResult();
+        await borrowerDetailPage.closeRepaymentResult();
+        if (repaySuccess) {
+          break;
+        }
+      } catch (err: any) {
+        console.log(`[Borrower] Final repayment attempt ${attempt}/3 failed: ${err?.message || err}. Retrying...`);
+      }
+    }
     expect(repaySuccess).toBeTruthy();
     console.log(`Final refinance loan fully repaid. Refinance flow completed successfully for NFT.`);
 

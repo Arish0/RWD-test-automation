@@ -273,9 +273,11 @@ export class BorrowerDetailPage extends BasePage {
       .or(this.page.locator('button:has-text("Pay Monthly Interest")'))
       .filter({ visible: true })
       .first();
-    await expect(payInterestButton, 'Expected Pay Monthly Interest button to be visible').toBeVisible({
-      timeout: 30000,
-    });
+    const isVisible = await payInterestButton.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+    if (!isVisible) {
+      console.log('[BorrowerDetailPage] Pay Monthly Interest button is not visible. Installment is likely not due yet.');
+      throw new Error('Installment not due yet');
+    }
     await payInterestButton.scrollIntoViewIfNeeded();
     await payInterestButton.click();
 

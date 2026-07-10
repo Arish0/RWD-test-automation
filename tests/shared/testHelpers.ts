@@ -141,10 +141,22 @@ export async function submitConfiguredLoanRequest(
   
   let exists = false;
   if (!success) {
-    const errorText = page.locator('.modal-body').or(page.locator('.modal')).filter({ visible: true }).first();
+    const errorText = page.locator('.modal-body')
+      .or(page.locator('.modal'))
+      .or(page.locator('div[role="alert"]'))
+      .or(page.locator('.toast-message'))
+      .or(page.locator('.toast-container'))
+      .or(page.locator('.hot-toast-message'))
+      .filter({ visible: true })
+      .first();
     const textContent = (await errorText.textContent().catch(() => '')) || '';
-    if (textContent.toLowerCase().includes('already exists') || textContent.toLowerCase().includes('loan already exists')) {
-      console.log('[BorrowRequest] Detected: Loan already exists in backend. Treating request as successful.');
+    const pageText = (await page.textContent('body').catch(() => '')) || '';
+    if (
+      textContent.toLowerCase().includes('already exists') ||
+      textContent.toLowerCase().includes('loan already exists') ||
+      pageText.toLowerCase().includes('loan already exists')
+    ) {
+      console.log('[BorrowerRequest] Detected: Loan already exists in backend/page. Treating request as successful.');
       exists = true;
     }
   }
@@ -244,6 +256,17 @@ export async function captureLoanIdFromWallet(
 ): Promise<string> {
   await walletPage.open();
   await walletPage.openNegotiationAssets();
+
+  const negotiationCard = page.locator('#cards > div').filter({ has: page.locator('h1').filter({ hasText: assetName }) }).first();
+  const isFoundInNegotiation = await negotiationCard.isVisible().catch(() => false);
+
+  if (!isFoundInNegotiation) {
+    console.log(`[Wallet] Card "${assetName}" not found in Negotiation tab. Checking Live loan tab...`);
+    const liveLoanTab = page.locator('li:has-text("Live loan")').first();
+    await liveLoanTab.click();
+    await page.waitForTimeout(2000);
+  }
+
   await walletPage.openNftCardByName(assetName);
   await borrowerDetailPage.waitForPageLoaded();
 

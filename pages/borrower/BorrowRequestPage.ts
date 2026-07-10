@@ -195,7 +195,28 @@ export class BorrowRequestPage extends BasePage {
     await this.page.getByRole('button', { name: /Processing/i }).waitFor({ state: 'visible', timeout: 15000 }).catch(() => {
       console.log('[BorrowRequest] Processing state did not appear; waiting for final result modal.');
     });
-    await this.page.getByRole('button', { name: 'Okay.' }).waitFor({ state: 'visible', timeout: 120000 });
+
+    const okayButton = this.page.getByRole('button', { name: 'Okay.' }).filter({ visible: true });
+    const toastError = this.page.locator('div[role="alert"]')
+      .or(this.page.locator('.toast-message'))
+      .or(this.page.locator('.toast-container'))
+      .or(this.page.locator('.hot-toast-message'))
+      .or(this.page.locator('.hot-toast-bar'))
+      .or(this.page.getByText('Loan already exists', { exact: false }))
+      .or(this.page.getByText('Something went wrong', { exact: false }))
+      .filter({ visible: true });
+
+    for (let i = 0; i < 120; i++) {
+      if (await okayButton.isVisible().catch(() => false)) {
+        break;
+      }
+      if (await toastError.isVisible().catch(() => false)) {
+        console.log('[BorrowRequest] Detected error toast/alert popup. Ending result wait.');
+        break;
+      }
+      await this.page.waitForTimeout(1000);
+    }
+
     return !(await this.page.locator('img[alt="failed"]').isVisible().catch(() => false));
   }
 
